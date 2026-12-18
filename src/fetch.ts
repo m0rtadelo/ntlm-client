@@ -43,7 +43,7 @@ export class Fetch {
       Fetch.setHeaders(options);
       const req = protocol.request((options.url as string), options, (response) => {
         log(this, options, 'response ' + response?.statusCode + ' from ' + options.url);
-        Fetch.setListeners(response, options, result, res);
+        Fetch.setListeners(response, options, result, res, rej);
         Fetch.setCookie(options, response);
         const authMethods = Fetch.getAuthMethods(result, response, options);
         if (
@@ -52,6 +52,7 @@ export class Fetch {
           authMethods?.indexOf('ntlm') !== -1 &&
           !options.authMethod?.includes('ntlm')
         ) {
+          response.resume();
           Fetch.executeNTLM1(options, protocol, res, rej);
         } else if (
           result.status === 401 &&
@@ -59,6 +60,7 @@ export class Fetch {
           authMethods?.indexOf('basic') !== -1 &&
           !options.authMethod?.includes('basic')
         ) {
+          response.resume();
           Fetch.executeBasic(options, protocol, res, rej);
         } else if (
           result.status > 399 && result.status < 500 &&
@@ -68,14 +70,13 @@ export class Fetch {
         ) {
           Fetch.executeNTLM2(result, options, response, protocol, res, rej);
         } else if (
-          result.headers?.['Location'] &&
+          Fetch.getLocation(result) &&
           result.status > 300 &&
           result.status < 310 &&
           !options.disableRedirect
         ) {
           Fetch.executeRedirect(options, result, protocol, res, rej);
         } else {
-          (options.agent as http.Agent|https.Agent)?.destroy();
           log(this, options, 'this request can be resolved');
           result.resolve = true;
         }
@@ -107,7 +108,7 @@ export class Fetch {
       options: IOptionsHTTP | IOptionsHTTPS, result: IResult, protocol: typeof http | typeof https, res: any, rej: any,
   ) {
     const getUrl = () => {
-      const to = (result.headers['Location'] as string);
+      const to = (Fetch.getLocation(result) as string);
       if (to.startsWith('http:') || to.startsWith('https:')) {
         return to;
       }
@@ -119,7 +120,7 @@ export class Fetch {
       const sanitized = parts?.slice(0, parts.length - 1);
       return sanitized?.join('/').concat('/').concat(to);
     };
-    log(this, options, result.status + ' Location/Redirect ' + options.url + ' -> ' + result.headers['Location']);
+    log(this, options, result.status + ' Location/Redirect ' + options.url + ' -> ' + Fetch.getLocation(result));
     if (result.status === 301) {
       log(this, options, 'setting request method to GET (301 status code requeriment)');
       options.method = 'GET';
@@ -251,32 +252,44 @@ export class Fetch {
   }
 
   /**
+   * Returns the Location header of a redirect response (node normalizes header names to lowercase)
+   * @param result the Result object
+   * @return the redirect location or undefined
+   */
+  private static getLocation(result: IResult): string|undefined {
+    return result.headers?.['location'] || result.headers?.['Location'];
+  }
+
+  /**
    * Sets the response listeners
    * @param response the Response object
    * @param options the Options object
    * @param result the Result object
    * @param res the Promise Resolve function
+   * @param rej the Promise Reject function
    * @return void
    */
   private static setListeners(
-      response: http.IncomingMessage, options: IOptionsHTTP | IOptionsHTTPS, result: IResult, res: any,
+      response: http.IncomingMessage, options: IOptionsHTTP | IOptionsHTTPS, result: IResult, res: any, rej: any,
   ) {
     response.on('data', (data) => {
       log(this, options, 'data received ' + data.length + ' bytes chunk');
       result.body += data;
     });
-    response.on('close', () => {
-      if (result.resolve) {
-        log(this, options, 'resolve with ' + result.status);
-        delete result.resolve;
-        res(result);
-      }
-    });
     response.on('end', () => {
       if (result.resolve) {
         log(this, options, 'resolve with ' + result.status);
         delete result.resolve;
+        // release the keep-alive agent only after the response has been fully received
+        (options.agent as http.Agent|https.Agent)?.destroy();
         res(result);
+      }
+    });
+    response.on('close', () => {
+      if (result.resolve && !response.readableEnded) {
+        log(this, options, 'connection closed before the end of the response');
+        delete result.resolve;
+        rej(new Error(`connection closed before the end of the response (${options.url})`));
       }
     });
   }

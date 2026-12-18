@@ -24,6 +24,14 @@ app.get('/', authenticateUser, (req: any, res: any) => {
   res.send(`Authenticated Successfully! Welcome ${req.user.username}`);
 });
 
+// chunked response (no content-length) to verify full body download (issue #8/#10)
+app.get('/chunked', authenticateUser, (req: any, res: any) => {
+  res.setHeader('content-type', 'text/plain');
+  res.write('AAAA'.repeat(100) + '-');
+  setTimeout(() => res.write('BBBB'.repeat(100)), 20);
+  setTimeout(() => res.end('CCCC-END'), 40);
+});
+
 const PORT = process.env.PORT || 3081;
 const server = app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
@@ -44,5 +52,11 @@ describe('mock test', () => {
   it('should work with real server (incorrect username)', async () => {
     const response:IResult = await client.request(`http://localhost:${PORT}`, 'baduser', 'pwd');
     expect(response.status).toBe(401);
+  });
+  it('should download the full chunked response body', async () => {
+    const response:IResult = await client.request(`http://localhost:${PORT}/chunked`, 'user', 'pwd');
+    const expected = 'AAAA'.repeat(100) + '-' + 'BBBB'.repeat(100) + 'CCCC-END';
+    expect(response.status).toBe(200);
+    expect(response.body).toBe(expected);
   });
 });
