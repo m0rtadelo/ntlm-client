@@ -125,6 +125,25 @@ const response = await client.request('http://ntlm.protected.data/items?id=26',
 ```
 >NOTE: this module works out of the box with tough-cookie (`npm i --save tough-cookie`)
 
+## GET request with an existing cookie jar (continue a session)
+```javascript
+const tough = require('tough-cookie');
+
+const cookieJar = new tough.CookieJar();
+cookieJar.setCookieSync(tough.Cookie.parse('session=abc123'), 'http://ntlm.protected.data/');
+
+const response = await client.request(
+  { url: 'http://ntlm.protected.data/items', tough, cookieJar }
+);
+```
+> NOTE: you can also send a plain cookie header without any cookie manager:
+```javascript
+const response = await client.request({
+  url: 'http://ntlm.protected.data/items',
+  headers: { cookie: 'session=abc123' }
+});
+```
+
 ## GET request with predefined data session
 ```javascript
 const response = await client.request(
