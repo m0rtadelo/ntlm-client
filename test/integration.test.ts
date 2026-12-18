@@ -76,6 +76,8 @@ describe('integration tests', () => {
       error = e;
     }
     expect(error).toBeDefined();
-    expect(error.message).toMatch(/connection closed before the end of the response/);
+    // newer node emits 'close' without 'end' (our message); older node
+    // destroys the socket and surfaces a raw ECONNRESET/aborted error
+    expect(String(error.message || error)).toMatch(/connection closed before the end|ECONNRESET|aborted/i);
   });
 });

@@ -140,16 +140,27 @@ describe('ntlm protocol tests', () => {
       expect(buf.toString('ucs2', wsOffset, wsOffset + 8)).toBe('MYWS');
     });
 
-    it('should fail with a helpful error for v1 (DES unavailable on OpenSSL 3)', () => {
-      const t2 = decodeType2Message(buildType2Message(NTLMFLAG_NEGOTIATE_OEM, 'SRV'));
-      try {
-        createType3Message(t2, 'user', 'pwd');
-      } catch (error) {
-        expect((error as any).message).toMatch(/legacy DES cipher/);
-        return;
-      }
-      fail('expected a DES availability error');
-    });
+  it('should fail with a helpful error for v1 when DES is unavailable (OpenSSL 3)', () => {
+    let desAvailable = true;
+    try {
+      crypto.createCipheriv('DES-ECB', Buffer.alloc(8), '');
+    } catch {
+      desAvailable = false;
+    }
+    const t2 = decodeType2Message(buildType2Message(NTLMFLAG_NEGOTIATE_OEM, 'SRV'));
+    if (desAvailable) {
+      // pre-OpenSSL 3 environments can still build v1 tokens
+      expect(() => createType3Message(t2, 'user', 'pwd')).not.toThrow();
+      return;
+    }
+    try {
+      createType3Message(t2, 'user', 'pwd');
+    } catch (error) {
+      expect((error as any).message).toMatch(/legacy DES cipher/);
+      return;
+    }
+    fail('expected a DES availability error');
+  });
   });
 
   describe('hash helpers', () => {
