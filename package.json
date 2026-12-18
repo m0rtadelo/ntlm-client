@@ -1,6 +1,6 @@
 {
   "name": "node-client-ntlm",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "description": "An http(s) NTLM client with a single dependency (js-md4)",
   "main": "./lib/cjs/index.js",
   "module": "./lib/esm/index.js",
