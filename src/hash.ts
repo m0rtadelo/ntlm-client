@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-const md4 = require('js-md4');
+import md4 from 'js-md4';
 
 /**
  * Generates a LM response
@@ -72,8 +72,28 @@ function calculateDES(key:any, message:any): Buffer {
     desKey[i] |= (parity % 2) === 0 ? 1 : 0;
   }
 
-  const des = crypto.createCipheriv('DES-ECB', desKey, '');
+  const des = calculateCipher(desKey);
   return des.update(message);
+}
+
+/**
+ * Creates the DES-ECB cipher, raising a helpful error on OpenSSL 3+
+ * (legacy DES routines are disabled by default since Node 17)
+ * @param desKey the DES key
+ * @return the cipher instance
+ */
+function calculateCipher(desKey:Buffer): crypto.Cipher {
+  try {
+    return crypto.createCipheriv('DES-ECB', desKey, '');
+  } catch (error) {
+    if ((error as any).code === 'ERR_OSSL_EVP_UNSUPPORTED') {
+      throw new Error(
+          'NTLM v1 requires the legacy DES cipher, disabled in OpenSSL 3+ ' +
+          '(Node 17+). Negotiate NTLMv2 with the server or run node ' +
+          'with the --openssl-legacy-provider flag.');
+    }
+    throw error;
+  }
 }
 
 /**

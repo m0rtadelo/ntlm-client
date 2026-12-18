@@ -5,11 +5,13 @@
 [![npm version](https://badge.fury.io/js/node-client-ntlm.svg)](https://badge.fury.io/js/node-client-ntlm)
 # Description
 
-A node.js http(s) client that allows to request unprotected and protected content using `Basic`, `NTLM v1` or `NTLM v2` authentication methods without using any dependency, uses native `http` and `https` nodejs modules.
+A node.js http(s) client that allows to request unprotected and protected content using `Basic`, `NTLM v1` or `NTLM v2` authentication methods. It uses native `http` and `https` nodejs modules with a single dependency (`js-md4`).
 
 `NTLM` authentication method will be used first if the server allows. If fails, `Basic` authentication will be used. This order cannot be changed but an authentication method (NTLM or Basic) can be used by default if needed.
 
 > The module has 1 dependency (js-md4) because the md4 hash has been removed from node crypto.
+
+> NOTE: NTLM v1 requires the legacy DES cipher, which is disabled by default in OpenSSL 3 (Node 17+). Use NTLMv2 or run node with `--openssl-legacy-provider`.
 
 > Works with node 21
 
@@ -128,7 +130,7 @@ const response = await client.request('http://ntlm.protected.data/items?id=26',
 const response = await client.request(
   {
     url: 'http://ntlm.protected.data/items?id=26',
-    headers = { cookie: 'cookieVar=cookieVal' }
+    headers: { cookie: 'cookieVar=cookieVal' }
   },
   'user', 'pass', 'workstation', 'domain'
 );

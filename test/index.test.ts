@@ -18,7 +18,8 @@ jest.mock('http', () => {
       destroy() {};
     },
     request: (url: string, options: any, cb: any) => {
-      const response = {
+      const response: any = {
+        readableEnded: false,
         on: (opt: any, fn: any) => {
           if (opt === 'data') {
             if (mock[index + 1]) {
@@ -27,6 +28,9 @@ jest.mock('http', () => {
             fn?.('data');
           } else {
             setTimeout(() => {
+              if (opt === 'end') {
+                response.readableEnded = true;
+              }
               fn?.('end');
             }, 100);
           }
@@ -68,6 +72,25 @@ describe('index tests', () => {
     expect(response.options.requests).toBe(2);
     expect(response.options.url).toBe(Location);
     expect(response.options.method).toBe('GET');
+  });
+
+  it('should intercept lowercase location header (node normalizes header names)', async () => {
+    mock = [
+      { status: 302, body: '', headers: { location: Location }, options: {} },
+      { status: 200, body: '', headers: {}, options: {} },
+    ];
+    const response:IResult = await client.request('http://mock');
+    expect(response.status).toBe(200);
+    expect(response.options.url).toBe(Location);
+  });
+
+  it('should not mutate the options object provided by the user', async () => {
+    mock = [{ status: 200, body: '', headers: {}, options: {} }];
+    const userOptions: any = { url: 'http://mock', method: 'POST', debug: false };
+    await client.request(userOptions);
+    expect(userOptions.requests).toBeUndefined();
+    expect(userOptions.user).toBeUndefined();
+    expect(userOptions.method).toBe('POST');
   });
 
   it('should intercept relative Location with statusCode 301 request', async () => {

@@ -5,9 +5,9 @@ import { log } from './utils';
  * NTLM Client to request protected content over http(s)
  */
 export class NtlmClient {
-  static tough: any;
-  static cookie: any;
-  static cookieJar: any;
+  private tough?: any;
+  private cookie?: any;
+  private cookieJar?: any;
   /**
    * Request a url (with Basic or NTLM authentication if required)
    * @param url the http(s) url to request from
@@ -23,44 +23,43 @@ export class NtlmClient {
       domain?:string, options?: IOptionsHTTP|IOptionsHTTPS,
   ): Promise<IResult> {
     log({ name: 'request' }, options || { debug: (url as any).debug }, 'init request');
-    return Fetch.request(setOptions(url, user, pwd, workstation, domain, options));
+    return Fetch.request(this.setOptions(url, user, pwd, workstation, domain, options));
   }
-}
-/**
-   * Sets the options
+  /**
+   * Sets the options (on a copy, never mutating the user provided object)
    * @param url param
    * @param user param
    * @param pwd param
    * @param [workstation] param
    * @param [domain] param
    * @param [options] param
-   * @return the response
+   * @return the options object
    */
-function setOptions(
-    url:string|IOptionsHTTP|IOptionsHTTPS, user:string, pwd:string,
-    workstation?:string, domain?:string, options?: IOptionsHTTP|IOptionsHTTPS,
-): IOptionsHTTP|IOptionsHTTPS {
-  options = options || {};
-  if (typeof url === 'string') {
-    options.url = url;
-  } else {
-    options = url;
+  private setOptions(
+      url:string|IOptionsHTTP|IOptionsHTTPS, user:string, pwd:string,
+      workstation?:string, domain?:string, options?: IOptionsHTTP|IOptionsHTTPS,
+  ): IOptionsHTTP|IOptionsHTTPS {
+    // shallow clone to avoid mutating the object provided by the user
+    const opts = Object.assign({}, options, typeof url === 'string' ? {} : url) as IOptionsHTTP|IOptionsHTTPS;
+    if (typeof url === 'string') {
+      opts.url = url;
+    }
+    opts.user = user;
+    opts.pwd = pwd;
+    opts.workstation = workstation;
+    opts.domain = domain;
+    opts.method = opts.method || 'GET';
+    opts.headers = opts.headers || {};
+    opts.requests = 0;
+    this.tough = opts.tough || this.tough;
+    if (opts.tough) {
+      log({ name: 'setOptions' }, opts, 'tough-cookie detected, using this cookie jar...');
+      this.cookie = this.tough.Cookie;
+      this.cookieJar = new this.tough.CookieJar();
+    }
+    opts.cookie = this.cookie;
+    opts.cookieJar = this.cookieJar;
+    log({ name: 'setOptions' }, opts, 'options setted!');
+    return opts;
   }
-  options.user = user;
-  options.pwd = pwd;
-  options.workstation = workstation;
-  options.domain = domain;
-  options.method = options.method || 'GET';
-  options.headers = options.headers || {};
-  options.requests = 0;
-  NtlmClient.tough = options.tough || NtlmClient.tough;
-  if (options.tough) {
-    log({ name: 'setOptions' }, options, 'tough-cookie detected, using this cookie jar...');
-    NtlmClient.cookie = NtlmClient.tough.Cookie;
-    NtlmClient.cookieJar = new NtlmClient.tough.CookieJar();
-  }
-  options.cookie = NtlmClient.cookie;
-  options.cookieJar = NtlmClient.cookieJar;
-  log({ name: 'setOptions' }, options, 'options setted!');
-  return options;
 }
