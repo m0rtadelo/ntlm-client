@@ -3,11 +3,18 @@ import { IResult } from '../src/fetch.interface';
 const express = require('express');
 const bodyParser = require('body-parser');
 const ntlm = require('express-ntlm');
+const tough = require('tough-cookie');
 
 const app = express();
 let client: NtlmClient;
 
 app.use(bodyParser.json());
+
+// echoes back the received cookie header, no NTLM protection (issue #9)
+app.get('/cookie-echo', (req: any, res: any) => {
+  res.setHeader('content-type', 'text/plain');
+  res.send(req.headers.cookie || '');
+});
 
 const authenticateUser = (req: any, res: any, next: any) => {
   if (req.ntlm && req.ntlm.UserName && req.ntlm.UserName === 'user') {
@@ -58,5 +65,24 @@ describe('mock test', () => {
     const expected = 'AAAA'.repeat(100) + '-' + 'BBBB'.repeat(100) + 'CCCC-END';
     expect(response.status).toBe(200);
     expect(response.body).toBe(expected);
+  });
+  it('should send a request with a plain cookie header (no auth)', async () => {
+    const response:IResult = await client.request({
+      url: `http://localhost:${PORT}/cookie-echo`,
+      headers: { cookie: 'session=abc123' },
+    });
+    expect(response.status).toBe(200);
+    expect(response.body).toBe('session=abc123');
+  });
+  it('should reuse a user provided cookie jar', async () => {
+    const cookieJar = new tough.CookieJar();
+    cookieJar.setCookieSync(tough.Cookie.parse('session=jar456'), `http://localhost:${PORT}/`);
+    const response:IResult = await client.request({
+      url: `http://localhost:${PORT}/cookie-echo`,
+      tough,
+      cookieJar,
+    });
+    expect(response.status).toBe(200);
+    expect(response.body).toBe('session=jar456');
   });
 });

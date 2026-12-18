@@ -52,7 +52,11 @@ export class NtlmClient {
     opts.headers = opts.headers || {};
     opts.requests = 0;
     this.tough = opts.tough || this.tough;
-    if (opts.tough) {
+    if (opts.cookieJar) {
+      // reuse a user provided cookie jar to continue an existing session
+      this.cookieJar = opts.cookieJar;
+      this.cookie = this.tough?.Cookie || this.cookie;
+    } else if (opts.tough) {
       log({ name: 'setOptions' }, opts, 'tough-cookie detected, using this cookie jar...');
       this.cookie = this.tough.Cookie;
       this.cookieJar = new this.tough.CookieJar();
